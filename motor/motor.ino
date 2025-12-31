@@ -14,9 +14,11 @@
 #define LED_PIN 16
 
 bool motorRunning = false;
-unsigned long motorStartTime = 0;
 unsigned long lastLedToggle = 0;
 bool ledState = false;
+bool lastBootState = HIGH;
+unsigned long lastDebounceTime = 0;
+const unsigned long debounceDelay = 50;
 
 // 电机状态枚举
 enum MotorState {
@@ -47,32 +49,33 @@ void setup() {
 }
 
 void loop() {
-  if (digitalRead(BOOT_PIN) == LOW && !motorRunning) {
-    delay(50);
-    if (digitalRead(BOOT_PIN) == LOW) {
-      Serial.println("BOOT按钮按下，启动电机");
-      motorRunning = true;
-      motorStartTime = millis();
+  bool currentBootState = digitalRead(BOOT_PIN);
 
-      setMotorSpeed(1, MOTOR_FORWARD, 255);
-      setMotorSpeed(2, MOTOR_FORWARD, 255);
-      Serial.println("电机1和电机2满速正转");
+  if (currentBootState == LOW && lastBootState == HIGH) {
+    if (millis() - lastDebounceTime > debounceDelay) {
+      lastDebounceTime = millis();
+      motorRunning = !motorRunning;
+
+      if (motorRunning) {
+        setMotorSpeed(1, MOTOR_FORWARD, 255);
+        setMotorSpeed(2, MOTOR_FORWARD, 255);
+        Serial.println("电机启动：满速正转");
+      } else {
+        setMotorState(1, MOTOR_STOP);
+        setMotorState(2, MOTOR_STOP);
+        digitalWrite(LED_PIN, LOW);
+        Serial.println("电机停止");
+      }
     }
   }
 
+  lastBootState = currentBootState;
+
   if (motorRunning) {
-    if (millis() - motorStartTime >= 5000) {
-      setMotorState(1, MOTOR_STOP);
-      setMotorState(2, MOTOR_STOP);
-      digitalWrite(LED_PIN, LOW);
-      motorRunning = false;
-      Serial.println("电机停止");
-    } else {
-      if (millis() - lastLedToggle >= 250) {
-        lastLedToggle = millis();
-        ledState = !ledState;
-        analogWrite(LED_PIN, ledState ? 77 : 0);
-      }
+    if (millis() - lastLedToggle >= 250) {
+      lastLedToggle = millis();
+      ledState = !ledState;
+      analogWrite(LED_PIN, ledState ? 77 : 0);
     }
   }
 }
